@@ -66,8 +66,7 @@ async def do_login_stage_one(hass: HomeAssistant) -> tuple:
         # Load the "Login with QR-Code"-page
         async with session.get(URL_QR_CODE_SIGNIN) as res:
             if res.status != 200:
-                _LOGGER.error(
-                    f"QR code URL request failed with status {res.status}, Response: {text[:250]}...")
+                _LOGGER.error("QR code page request failed (HTTP %s)", res.status)
                 return None
             text = await res.text()
             _LOGGER.debug(f"Step 2: QR-Code URL: Status Code: {res.status}")
@@ -80,12 +79,11 @@ async def do_login_stage_one(hass: HomeAssistant) -> tuple:
             return None
 
         qr_url = match.group(0)
-        _LOGGER.info(f"Extracted QR code URL: {qr_url}")
+        _LOGGER.debug("QR code login URL generated (value redacted)")
 
         return session, qr_url
     except Exception as e:
-        _LOGGER.error(
-            f"An error occurred during the login process (stage 1): {e}", exc_info=True)
+        _LOGGER.error("SmartThings login stage 1 failed (%s)", type(e).__name__)
         return None
 
 
@@ -116,8 +114,7 @@ async def do_login_stage_two(session: aiohttp.ClientSession) -> str:
                     f"XHR login request failed with status {res.status}")
                 return None
             json_res = await res.json()
-            _LOGGER.debug(
-                f"Step 3: XHR Login: Status Code: {res.status}, Response: {json_res}")
+            _LOGGER.debug("Step 3: XHR login response received (HTTP %s)", res.status)
 
         csrf_token = json_res.get('_csrf', {}).get('token')
         if not csrf_token:
@@ -146,14 +143,13 @@ async def do_login_stage_two(session: aiohttp.ClientSession) -> str:
                             f"QR check request failed with status {res.status}")
                         continue
                     js = await res.json()
-                    _LOGGER.debug(
-                        f"Step 4: QR CHECK: Status Code: {res.status}, Response: {js}")
+                    _LOGGER.debug("Step 4: QR check response received (HTTP %s; result=%s)", res.status, js.get("rtnCd"))
 
                 if js.get('rtnCd') == "SUCCESS":
                     next_url = js.get('nextURL')
                     break
             except aiohttp.ClientError as e:
-                _LOGGER.error(f"QR Poll request failed: {e}")
+                _LOGGER.error("QR poll request failed (%s)", type(e).__name__)
                 return None
 
         if not next_url:
@@ -184,7 +180,7 @@ async def do_login_stage_two(session: aiohttp.ClientSession) -> str:
             return None
 
         redirect_url = match.group(1)
-        _LOGGER.debug(f"Found Redirect URL: {redirect_url}")
+        _LOGGER.debug("Login redirect URL received (value redacted)")
 
         # Fetch the received redirect_url. This response finally contains our JSESSIONID,
         # which is what actually authenticates us for SmartThings Find.
@@ -202,12 +198,11 @@ async def do_login_stage_two(session: aiohttp.ClientSession) -> str:
             _LOGGER.error("JSESSIONID not found in cookies")
             return None
 
-        _LOGGER.debug(f"JSESSIONID: {jsessionid.value[:20]}...")
+        _LOGGER.debug("SmartThings session cookie acquired (value redacted)")
         return jsessionid.value
 
     except Exception as e:
-        _LOGGER.error(
-            f"An error occurred during the login process (stage 2): {e}", exc_info=True)
+        _LOGGER.error("SmartThings login stage 2 failed (%s)", type(e).__name__)
         return None
 
 
@@ -234,14 +229,13 @@ async def fetch_csrf(hass: HomeAssistant, session: aiohttp.ClientSession, entry_
                 _LOGGER.info("Successfully fetched new CSRF Token")
                 return
             else:
-                err_msg = f"CSRF token not found in response headers. Status Code: {response.status}, Response: '{await response.text()}'"
+                err_msg = f"CSRF token not found in response headers (HTTP {response.status})"
                 _LOGGER.error(err_msg)
         else:
-            err_msg = f"Failed to authenticate with SmartThings Find: [{response.status}]: {await response.text()}"
+            err_msg = f"Failed to authenticate with SmartThings Find (HTTP {response.status})"
             _LOGGER.error(err_msg)
 
-        _LOGGER.debug(f"Headers: {response.headers}")
-
+ 
     raise ConfigEntryAuthFailed(err_msg)
 
 
@@ -259,7 +253,7 @@ async def get_devices(hass: HomeAssistant, session: aiohttp.ClientSession, entry
     url = f"{URL_DEVICE_LIST}?_csrf={hass.data[DOMAIN][entry_id]['_csrf']}"
     async with session.post(url, headers={'Accept': 'application/json'}, data={}) as response:
         if response.status != 200:
-            _LOGGER.error(f"Failed to retrieve devices [{response.status}]: {await response.text()}")
+            _LOGGER.error("Failed to retrieve SmartThings devices (HTTP %s)", response.status)
             if response.status == 404:
                 _LOGGER.warn(
                     f"Received 404 while trying to fetch devices -> Triggering reauth")
@@ -378,7 +372,7 @@ async def get_device_location(hass: HomeAssistant, session: aiohttp.ClientSessio
                                         op['extra']['gpsUtcDt'])
                                 else:
                                     _LOGGER.error(
-                                        f"[{dev_name}] No UTC date found for operation '{op['oprnType']}', this should not happen! OP: {json.dumps(op)}")
+                                        f"[{dev_name}] No UTC date found for operation '{op['oprnType']}'")
                                     continue
 
                                 if used_loc['gps_date'] and used_loc['gps_date'] >= utcDate:
@@ -465,7 +459,7 @@ async def get_device_location(hass: HomeAssistant, session: aiohttp.ClientSessio
                 _LOGGER.error(
                     f"[{dev_name}] Failed to fetch device data ({response.status})")
                 res_text = await response.text()
-                _LOGGER.debug(f"[{dev_name}] Full response: '{res_text}'")
+                _LOGGER.debug(f"[{dev_name}] Location response body received (redacted)")
 
                 # Our session is not valid anymore. Refreshing the CSRF Token ist not
                 # enough at this point. Instead we have to ask the user to  go through
@@ -478,7 +472,7 @@ async def get_device_location(hass: HomeAssistant, session: aiohttp.ClientSessio
         raise
     except Exception as e:
         _LOGGER.error(
-            f"[{dev_name}] Exception occurred while fetching location data for tag '{dev_name}': {e}", exc_info=True)
+            f"[{dev_name}] Location update failed ({type(e).__name__})")
 
     return None
 
