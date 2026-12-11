@@ -54,7 +54,7 @@ class SmartThingsFindConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Login stage 1 done")
         except Exception as e:
             self.error = "Login stage 1 failed. Check logs for details."
-            _LOGGER.error(f"Exception in stage 1: {e}", exc_info=True)
+            _LOGGER.error("SmartThings login stage 1 failed (%s)", type(e).__name__)
 
     async def do_stage_two(self):
         _LOGGER.debug("Running login stage 2")
@@ -69,7 +69,7 @@ class SmartThingsFindConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Login stage 2 done")
         except Exception as e:
             self.error = "Login stage 2 failed. Check logs for details."
-            _LOGGER.error(f"Exception in stage 2: {e}", exc_info=True)
+            _LOGGER.error("SmartThings login stage 2 failed (%s)", type(e).__name__)
 
     # First step: Get QR Code login URL
     async def async_step_user(self, user_input=None):
