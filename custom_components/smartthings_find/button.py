@@ -55,9 +55,9 @@ class RingButton(ButtonEntity):
                 _LOGGER.debug("HTTP response status: %s", response.status)
                 if response.status == 200:
                     _LOGGER.info(f"Successfully rang device {self.device['modelName']}")
-                    _LOGGER.debug(f"Response: {await response.text()}")
+                    _LOGGER.debug("Ring command accepted (response body redacted)")
                 else:
                     # Fetch a new CSRF token to make sure we're still logged in
                     await fetch_csrf(self.hass, session, entry_id)
         except Exception as e:
-            _LOGGER.error(f"Exception occurred while ringing '{self.device['modelName']}': %s", e)
+            _LOGGER.error("Ring command failed for '%s' (%s)", self.device['modelName'], type(e).__name__)
