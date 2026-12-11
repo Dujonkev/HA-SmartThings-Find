@@ -123,4 +123,4 @@ class SmartThingsFindCoordinator(DataUpdateCoordinator):
         except ConfigEntryAuthFailed as err:
             raise
         except Exception as err:
-            raise UpdateFailed(f"Error fetching data: {err}")
+            raise UpdateFailed(f"Error fetching SmartThings Find data ({type(err).__name__})")
